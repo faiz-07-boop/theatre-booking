@@ -85,29 +85,33 @@ input{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid va
 
 <script>
 /* ---------- EDIT THESE ---------- */
+const SUPABASE_URL = "https://sdqswfdupjrjsivgxsov.supabase.co";
+const SUPABASE_KEY = "sb_publishable_GuRUvtLs1ZCoVuwMzysdxQ_gC99FYZk";
 const SHOW = { title: "AOT - Aakasamlo Oka Tara", venue: "Majestic Multiplex", date: "Thu, 03 Dec", time: "09:15 PM", id: "show1" };
-// col = grid column where the row starts (A starts at 1), n = number of seats
 const ROWS = [
   { r: "A", col: 1, n: 26, tier: "ELITE" },
   ..."BCDEFGHI".split("").map(r => ({ r, col: 2, n: 24, tier: "ELITE" })),
   { r: "J", col: 3, n: 22, tier: "PREMIUM" }
 ];
 const TIER_LABEL = { ELITE: "ELITE · Free", PREMIUM: "PREMIUM · Free" };
-const PRESOLD = ["A12","A13","A14","A15","A16","A17","A18","A19","A20"];
+const PRESOLD = [];   // seats you want to block, e.g. ["A1","A2"]
 const TOTAL_COLS = 26;
 /* -------------------------------- */
 
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 $("title").textContent = SHOW.title;
 $("sub").textContent = `${SHOW.venue} · ${SHOW.date} · ${SHOW.time}`;
 
-// DEMO storage: swap these two functions for calls to your backend (e.g. Supabase) later.
-function loadBookings(){ try { return JSON.parse(localStorage.getItem("bookings_" + SHOW.id)) || []; } catch(e){ return []; } }
-function saveBooking(b){ try { const all = loadBookings(); all.push(b); localStorage.setItem("bookings_" + SHOW.id, JSON.stringify(all)); } catch(e){} }
-
 let selected = [];
 let sold = new Set(PRESOLD);
-loadBookings().forEach(b => b.seats.forEach(s => sold.add(s)));
+
+async function loadSold(){
+  const { data, error } = await db.from("taken_seats").select("seat").eq("show_id", SHOW.id);
+  if (error) { console.error(error); return; }
+  sold = new Set([...PRESOLD, ...data.map(r => r.seat)]);
+  selected = selected.filter(s => !sold.has(s));
+}
 
 for (let i = 1; i <= 10; i++) $("count").add(new Option(i, i));
 $("count").value = 2;
@@ -147,24 +151,57 @@ function pick(id){
 $("count").onchange = () => { selected = selected.slice(-$("count").value); draw(); };
 $("book").onclick = () => { $("err").textContent = ""; $("form").showModal(); };
 $("cancel").onclick = () => $("form").close();
-$("close").onclick = () => { $("tkt").close(); };
+$("close").onclick = () => $("tkt").close();
 
-$("confirm").onclick = () => {
+$("confirm").onclick = async () => {
   const name = $("n").value.trim(), email = $("e").value.trim(), phone = $("p").value.trim();
-  if (!name || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 7) { $("err").textContent = "Enter your name, a valid email and a phone number."; return; }
-  if (selected.some(s => sold.has(s))) { $("err").textContent = "A seat was just taken. Pick again."; return; }
-  const booking = { ticketId: crypto.randomUUID(), name, email, phone, seats: [...selected], show: SHOW.id, status: "unused" };
-  saveBooking(booking);
-  booking.seats.forEach(s => sold.add(s));
+  if (!name || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 7) {
+    $("err").textContent = "Enter your name, a valid email and a phone number."; return;
+  }
+  const btn = $("confirm");
+  btn.disabled = true; btn.textContent = "Booking...";
+
+  const rows = selected.map(seat => ({
+    ticket_id: crypto.randomUUID(), show_id: SHOW.id, seat, name, email, phone
+  }));
+  const { error } = await db.from("bookings").insert(rows);
+  btn.disabled = false; btn.textContent = "Confirm";
+
+  if (error) {
+    if (error.code === "23505") {
+      $("err").textContent = "One of those seats was just taken. Pick again.";
+      await loadSold(); draw();
+    } else {
+      console.error(error);
+      $("err").textContent = "Could not book. Check your connection and try again.";
+    }
+    return;
+  }
+
   $("form").close();
-  $("tinfo").textContent = `${name} · Seats ${booking.seats.join(", ")}`;
-  $("tid").textContent = booking.ticketId;
-  $("qr").innerHTML = "";
-  new QRCode($("qr"), { text: booking.ticketId, width: 180, height: 180 });
+  $("tinfo").textContent = `${name} · Seats ${rows.map(r => r.seat).join(", ")}`;
+  $("tid").textContent = "";
+  const qr = $("qr");
+  qr.style.cssText = "display:block;background:none;padding:0;max-height:50vh;overflow:auto";
+  qr.innerHTML = "";
+  rows.forEach(r => {
+    const box = document.createElement("div"); box.style.margin = "10px 0";
+    const q = document.createElement("div");
+    q.style.cssText = "display:inline-block;background:#fff;padding:10px;border-radius:10px";
+    box.appendChild(q);
+    new QRCode(q, { text: r.ticket_id, width: 160, height: 160 });
+    const cap = document.createElement("div"); cap.textContent = "Seat " + r.seat;
+    box.appendChild(cap);
+    qr.appendChild(box);
+  });
+  rows.forEach(r => sold.add(r.seat));
   selected = []; draw();
   $("tkt").showModal();
 };
+
 draw();
+loadSold().then(draw);
+setInterval(() => loadSold().then(draw), 20000);
 </script>
 </body>
 </html>

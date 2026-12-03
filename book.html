@@ -82,13 +82,16 @@ input{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid va
   <div id="qr"></div><br><code id="tid"></code>
   <p style="font-size:.85rem;color:var(--mut)">Show this QR code at the entrance. Take a screenshot to keep it.</p>
   <button class="go" id="close">Done</button>
-</div></dialog>
+  <button type="button" id="savePdf">
+  Download / Save Tickets as PDF
+</button>
+</div></dialog>:
 
 <script>
 /* ---------- EDIT THESE ---------- */
 const SUPABASE_URL = "https://sdqswfdupjrjsivgxsov.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GuRUvtLs1ZCoVuwMzysdxQ_gC99FYZk";
-const SHOW = { title: "AOT - Aakasamlo Oka Tara", venue: "Majestic Multiplex", date: "Thu, 03 Dec", time: "09:15 PM", id: "show1" };
+const SHOW = { title: "വിധികാത്ത് നിൽക്കുന്നവർ", venue: "Majestic Multiplex", date: "Thu, 10 Dec", time: "7:00 PM", id: "show1" };
 const ROWS = [
   { r: "A", col: 1, n: 26, tier: "ELITE" },
   ..."BCDEFGHI".split("").map(r => ({ r, col: 2, n: 24, tier: "ELITE" })),
@@ -203,6 +206,125 @@ $("confirm").onclick = async () => {
 draw();
 loadSold().then(draw);
 setInterval(() => loadSold().then(draw), 20000);
+
+/* ==========================================
+   SAVE TICKETS AS PDF
+========================================== */
+
+$("savePdf").onclick = () => {
+
+  const printWindow = window.open("", "_blank");
+
+  if (!printWindow) {
+    alert("Please allow pop-ups for this website.");
+    return;
+  }
+
+  // Create a printable document.
+  const doc = printWindow.document;
+
+  doc.title = "Theatre Booking Tickets";
+
+  const style = doc.createElement("style");
+
+  style.textContent = `
+    body {
+      font-family: Arial, sans-serif;
+      padding: 25px;
+      color: #222;
+      text-align: center;
+    }
+
+    h1 {
+      margin-bottom: 5px;
+    }
+
+    .details {
+      margin: 20px 0;
+      line-height: 1.8;
+    }
+
+    .tickets {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .ticket {
+      border: 1px solid #ccc;
+      border-radius: 12px;
+      padding: 18px;
+      margin: 10px;
+      width: 230px;
+      page-break-inside: avoid;
+    }
+
+    .ticket img, .ticket canvas {
+      max-width: 160px;
+      height: auto;
+    }
+
+    @media print {
+      body {
+        padding: 10px;
+      }
+    }
+  `;
+
+  doc.head.appendChild(style);
+
+  const heading = doc.createElement("h1");
+  heading.textContent = SHOW.title;
+  doc.body.appendChild(heading);
+
+  const details = doc.createElement("div");
+  details.className = "details";
+
+  details.textContent =
+    `${SHOW.venue} | ${SHOW.date} | ${SHOW.time}`;
+
+  doc.body.appendChild(details);
+
+  const customer = doc.createElement("p");
+  customer.textContent = $("tinfo").textContent;
+
+  doc.body.appendChild(customer);
+
+  const tickets = doc.createElement("div");
+  tickets.className = "tickets";
+
+  // Copy every individual QR ticket.
+  const originalQR = $("qr");
+
+  Array.from(originalQR.children).forEach(ticket => {
+
+    const copy = doc.importNode(ticket, true);
+
+    copy.classList.add("ticket");
+
+    tickets.appendChild(copy);
+
+  });
+
+  doc.body.appendChild(tickets);
+
+  // Open browser print dialog.
+  printWindow.focus();
+
+  printWindow.onload = () => {
+    printWindow.print();
+  };
+
+  // Fallback for browsers that do not fire onload here.
+  setTimeout(() => {
+    if (!printWindow.closed) {
+      printWindow.print();
+    }
+  }, 500);
+
+};
+
 </script>
 </body>
 </html>

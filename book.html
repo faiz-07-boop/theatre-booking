@@ -91,7 +91,7 @@ input{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid va
 /* ---------- EDIT THESE ---------- */
 const SUPABASE_URL = "https://sdqswfdupjrjsivgxsov.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GuRUvtLs1ZCoVuwMzysdxQ_gC99FYZk";
-const SHOW = { title: "വിധികാത്ത് നിൽക്കുന്നവർ", venue: "Majestic Multiplex", date: "Thu, 10 Dec", time: "7:00 PM", id: "show1" };
+const SHOW = { title: "വിധികാത്ത് നിൽക്കുന്നവർ", venue: "Majestic Multiplex", date: "Thu, 10 Dec", time: "7:00 PM", id: "Screen 2" };
 const ROWS = [
   { r: "A", col: 1, n: 26, tier: "ELITE" },
   ..."BCDEFGHI".split("").map(r => ({ r, col: 2, n: 24, tier: "ELITE" })),
@@ -165,8 +165,17 @@ $("confirm").onclick = async () => {
   const btn = $("confirm");
   btn.disabled = true; btn.textContent = "Booking...";
 
+  const bookingBatchId = 
+  crypto.randomUUID();
+
   const rows = selected.map(seat => ({
-    ticket_id: crypto.randomUUID(), show_id: SHOW.id, seat, name, email, phone
+    ticket_id: crypto.randomUUID(),
+    booking_batch_id: bookingBatchId,
+    show_id: SHOW.id,
+    seat,
+    name,
+    email,
+    phone
   }));
   const { error } = await db.from("bookings").insert(rows);
   btn.disabled = false; btn.textContent = "Confirm";

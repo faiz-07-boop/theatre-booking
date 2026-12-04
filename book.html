@@ -195,7 +195,14 @@ $("confirm").onclick = async () => {
 
   $("form").close();
   $("tinfo").textContent = `${name} · ${rows.map(r => pretty(r.seat)).join(", ")}`;
-  $("tid").textContent = "";
+  $("tid").textContent = "Sending tickets to your email...";
+  fetch("/api/send-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ batchId: bookingBatchId })
+  })
+    .then(r => { $("tid").textContent = r.ok ? "Tickets sent to " + email : "Could not email tickets. Please save the QR codes above."; })
+    .catch(() => { $("tid").textContent = "Could not email tickets. Please save the QR codes above."; });;
   const qr = $("qr");
   qr.style.cssText = "display:block;background:none;padding:0;max-height:50vh;overflow:auto";
   qr.innerHTML = "";

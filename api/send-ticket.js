@@ -62,9 +62,15 @@ module.exports = async (req, res) => {
     });
 
     await transporter.sendMail({
-      from: { name: SHOW.title, address: process.env.GMAIL_USER },
+      from: { name: "Show Tickets", address: process.env.GMAIL_USER },
+      replyTo: process.env.GMAIL_USER,
       to: rows[0].email,
-      subject: "Your tickets - " + SHOW.title,
+      subject: "Your tickets are confirmed",
+      text:
+        "Hi " + rows[0].name + ",\n\n" +
+        "Your booking is confirmed for " + SHOW.venue + ", " + SHOW.date + ", " + SHOW.time + ".\n" +
+        "Seats: " + rows.map(r => pretty(r.seat)).join(", ") + "\n\n" +
+        "Your QR codes are attached to this email. Show one at the entrance for each seat.",
       html,
       attachments
     });

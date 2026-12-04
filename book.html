@@ -201,7 +201,7 @@ $("confirm").onclick = async () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ batchId: bookingBatchId })
   })
-    .then(r => { $("tid").textContent = r.ok ? "Tickets sent to " + email : "Could not email tickets. Please save the QR codes above."; })
+    .then(r => { $("tid").textContent = r.ok ? "Tickets sent to " + email + ". Check your spam folder if you don't see it."  : "Could not email tickets. Please save the QR codes above."; })
     .catch(() => { $("tid").textContent = "Could not email tickets. Please save the QR codes above."; });;
   const qr = $("qr");
   qr.style.cssText = "display:block;background:none;padding:0;max-height:50vh;overflow:auto";

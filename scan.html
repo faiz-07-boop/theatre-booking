@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket scanner</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#11141b;color:#eef0f5;min-height:100vh}
+.wrap{max-width:480px;margin:auto;padding:16px}
+h1{font-size:1.2rem;margin:8px 0 16px}
+input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #323847;width:100%}
+input{background:#1a1e28;color:#eef0f5}
+button{background:#eef0f5;color:#11141b;font-weight:600;border:0;margin-top:10px}
+#reader{width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:260px}
+.row{display:flex;gap:8px}.row button{margin-top:0}
+.count{color:#9aa2b1;margin:12px 0;font-size:.95rem}
+.err{color:#ff7b72;min-height:1.2em;margin-top:8px}
+#result{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:10}
+#result h2{font-size:2.4rem;margin:0 0 8px}
+#result p{font-size:1.3rem;margin:4px 0}
+#result button{max-width:320px;margin-top:28px;background:#fff;color:#111}
+#result.valid{background:#1fae3f}#result.used{background:#d97706}#result.invalid{background:#d92d20}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ticket scanner</h1>
+
+  <div id="login">
+    <label for="pw" style="display:block;margin-bottom:6px;color:#9aa2b1">Staff password</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button id="enter">Start</button>
+    <div class="err" id="lerr"></div>
+  </div>
+
+  <div id="app" style="display:none">
+    <div id="reader"></div>
+    <div class="count">Admitted this session: <strong id="n">0</strong></div>
+    <div class="row">
+      <input id="manual" placeholder="Or paste ticket code">
+      <button id="check" style="width:110px">Check</button>
+    </div>
+    <div class="err" id="serr"></div>
+  </div>
+</div>
+
+<div id="result">
+  <h2 id="rt"></h2>
+  <p id="rs"></p>
+  <p id="rn"></p>
+  <p id="rx" style="font-size:1rem"></p>
+  <button id="next">Scan next</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let password = "", busy = false, admitted = 0, scanner = null;
+
+async function call(body){
+  const r = await fetch("/api/scan", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password, ...body })
+  });
+  let data = {}; try { data = await r.json(); } catch(e){}
+  return { status: r.status, data };
+}
+
+async function login(pw){
+  $("lerr").textContent = "";
+  password = pw;
+  try {
+    const { status } = await call({ mode: "login" });
+    if (status === 401) { $("lerr").textContent = "Wrong password."; try{sessionStorage.removeItem("pw")}catch(e){}; return; }
+    if (status !== 200) { $("lerr").textContent = "Server problem. Try again."; return; }
+  } catch(e){ $("lerr").textContent = "No connection."; return; }
+  try { sessionStorage.setItem("pw", pw); } catch(e){}
+  $("login").style.display = "none"; $("app").style.display = "block";
+  startCamera();
+}
+
+function startCamera(){
+  scanner = new Html5Qrcode("reader");
+  scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } },
+    text => handle(text), () => {})
+    .catch(() => { $("serr").textContent = "Camera not available. Allow camera access, or paste the code below."; });
+}
+
+async function handle(code){
+  if (busy) return;
+  busy = true;
+  $("serr").textContent = "";
+  try {
+    const { status, data } = await call({ ticketId: code });
+    if (status === 401) { show("invalid", "LOGIN EXPIRED", "", "", "Reload and sign in again."); return; }
+    if (data.result === "valid") {
+      admitted++; $("n").textContent = admitted;
+      show("valid", "VALID", data.seat, data.name, "");
+    } else if (data.result === "used") {
+      const t = data.usedAt ? "Used at " + new Date(data.usedAt).toLocaleTimeString() : "";
+      show("used", "ALREADY USED", data.seat, data.name, t);
+    } else if (data.result === "invalid") {
+      show("invalid", "NOT VALID", "", "", "Ticket not found for this show.");
+    } else {
+      show("invalid", "ERROR", "", "", "Try scanning again.");
+    }
+  } catch(e){
+    show("invalid", "NO CONNECTION", "", "", "Check the internet and scan again.");
+  }
+}
+
+function show(cls, title, seat, name, extra){
+  const r = $("result");
+  r.className = cls; r.style.display = "flex";
+  $("rt").textContent = title; $("rs").textContent = seat;
+  $("rn").textContent = name; $("rx").textContent = extra;
+  if (navigator.vibrate) navigator.vibrate(cls === "valid" ? 120 : [200, 100, 200]);
+}
+
+$("next").onclick = () => { $("result").style.display = "none"; setTimeout(() => { busy = false; }, 400); };
+$("enter").onclick = () => login($("pw").value);
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") login($("pw").value); });
+$("check").onclick = () => { const v = $("manual").value.trim(); if (v) { handle(v); $("manual").value = ""; } };
+
+try { const saved = sessionStorage.getItem("pw"); if (saved) login(saved); } catch(e){}
+</script>
+</body>
+</html>

@@ -94,13 +94,14 @@ const SUPABASE_URL = "https://sdqswfdupjrjsivgxsov.supabase.co";
 const SUPABASE_KEY = "sb_publishable_GuRUvtLs1ZCoVuwMzysdxQ_gC99FYZk";
 const SHOW = { title: "വിധികാത്ത് നിൽക്കുന്നവർ", venue: "Majestic Multiplex", date: "Thu, 10 Dec", time: "7:00 PM", id: "Screen 2" };
 const ROWS = [
-  { r: "A", col: 1, n: 26, tier: "ELITE" },
-  ..."BCDEFGHI".split("").map(r => ({ r, col: 2, n: 24, tier: "ELITE" })),
-  { r: "J", col: 3, n: 22, tier: "PREMIUM" }
+  ..."ABC".split("").map(r => ({ r, p: "EX-", col: 1, n: 4,  tier: "EXECUTIVE" })),
+  { r: "A", p: "EL-", col: 2, n: 23, tier: "ELITE" },
+  ..."BCDEF".split("").map(r => ({ r, p: "EL-", col: 1, n: 24, tier: "ELITE" }))
 ];
-const TIER_LABEL = { ELITE: "ELITE · Free", PREMIUM: "PREMIUM · Free" };
-const PRESOLD = [];   // seats you want to block, e.g. ["A1","A2"]
-const TOTAL_COLS = 26;
+const TIER_LABEL = { EXECUTIVE: "EXECUTIVE · Free", ELITE: "ELITE · Free" };
+const PRESOLD = [];   // blocked seats look like "EL-A5" or "EX-B2"
+const TOTAL_COLS = 24;
+const pretty = id => id.replace("EX-", "Executive ").replace("EL-", "Elite ");
 /* -------------------------------- */
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -135,16 +136,16 @@ function draw(){
     for (let c = 1; c <= TOTAL_COLS; c++) {
       const num = c - row.col + 1;
       if (num < 1 || num > row.n) { el.insertAdjacentHTML("beforeend", '<span class="gap"></span>'); continue; }
-      const id = row.r + num, b = document.createElement("button");
+      const id = row.p + row.r + num, b = document.createElement("button");
       b.className = "seat" + (sold.has(id) ? " sold" : "") + (selected.includes(id) ? " sel" : "");
-      b.textContent = num; b.setAttribute("aria-label", `Seat ${id}`);
+      b.textContent = num; b.setAttribute("aria-label", `Seat ${pretty(id)}`);
       b.disabled = sold.has(id);
       b.onclick = () => pick(id);
       el.appendChild(b);
     }
     map.appendChild(el);
   });
-  $("picked").textContent = selected.length ? selected.join(", ") : "No seats selected";
+  $("picked").textContent = selected.length ? selected.map(pretty).join(", ") : "No seats selected";
   $("book").disabled = selected.length !== +$("count").value;
 }
 function pick(id){
@@ -193,7 +194,7 @@ $("confirm").onclick = async () => {
   }
 
   $("form").close();
-  $("tinfo").textContent = `${name} · Seats ${rows.map(r => r.seat).join(", ")}`;
+  $("tinfo").textContent = `${name} · ${rows.map(r => pretty(r.seat)).join(", ")}`;
   $("tid").textContent = "";
   const qr = $("qr");
   qr.style.cssText = "display:block;background:none;padding:0;max-height:50vh;overflow:auto";
@@ -204,7 +205,7 @@ $("confirm").onclick = async () => {
     q.style.cssText = "display:inline-block;background:#fff;padding:10px;border-radius:10px";
     box.appendChild(q);
     new QRCode(q, { text: r.ticket_id, width: 160, height: 160 });
-    const cap = document.createElement("div"); cap.textContent = "Seat " + r.seat;
+    const cap = document.createElement("div"); cap.textContent = pretty(r.seat);
     box.appendChild(cap);
     qr.appendChild(box);
   });

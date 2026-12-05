@@ -8,8 +8,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
-:root{--bg:#f1f3f8;--card:#fff;--tx:#1d2330;--mut:#667085;--ok:#1fae3f;--sold:#e3e6ec;--soldtx:#fff;--line:#d5dae3;--btn:#1d2330;--btntx:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#11141b;--card:#1a1e28;--tx:#eef0f5;--mut:#9aa2b1;--sold:#2a2f3b;--soldtx:#3b4150;--line:#323847;--btn:#eef0f5;--btntx:#11141b}}
+:root{--bg:#f1f3f8;--card:#fff;--tx:#1d2330;--mut:#667085;--ok:#1fae3f;--sold:#e3e6ec;--soldtx:#fff;--line:#d5dae3;--btn:#1d2330;--btntx:#fff;--res:#7c3aed;--resbg:#ede4ff;--restx:#5b21b6}
+@media(prefers-color-scheme:dark){:root{--bg:#11141b;--card:#1a1e28;--tx:#eef0f5;--mut:#9aa2b1;--sold:#2a2f3b;--soldtx:#3b4150;--line:#323847;--btn:#eef0f5;--btntx:#11141b;--res:#a78bfa;--resbg:#2e2450;--restx:#d8ccff}}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:96px}
@@ -27,12 +27,13 @@ header p{margin:0;color:var(--mut);font-size:.9rem}
 .seat{border:1.5px solid var(--ok);border-radius:6px;background:transparent;color:var(--mut);font-size:.72rem;padding:0;cursor:pointer}
 .seat.sold{background:var(--sold);border-color:var(--sold);color:var(--soldtx);cursor:not-allowed}
 .seat.sel{background:var(--ok);color:#fff}
+.seat.res{background:var(--resbg);border-color:var(--res);color:var(--restx);cursor:not-allowed}
 .seat:focus-visible{outline:3px solid var(--tx);outline-offset:1px}
 .screen{margin:22px auto 6px;width:min(280px,70%);height:34px;background:#cfe8ff;clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);opacity:.9}
 .screen+p{text-align:center;color:var(--mut);font-size:.85rem;margin:0 0 16px}
-.legend{display:flex;gap:16px;justify-content:center;font-size:.85rem;color:var(--mut);padding:8px 16px 16px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:center;font-size:.85rem;color:var(--mut);padding:8px 16px 16px}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1.5px solid var(--ok);vertical-align:-2px;margin-right:6px}
-.legend .s{background:var(--sold);border-color:var(--sold)}.legend .g{background:var(--ok)}
+.legend .s{background:var(--sold);border-color:var(--sold)}.legend .g{background:var(--ok)}.legend .r{background:var(--resbg);border-color:var(--res)}
 .foot{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center;justify-content:space-between}
 .foot small{color:var(--mut);display:block}
 button.go{background:var(--btn);color:var(--btntx);border:0;border-radius:10px;padding:12px 20px;font:inherit;font-weight:600}
@@ -59,6 +60,7 @@ input{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid va
 <div class="screen"></div>
 <p>All eyes this way please</p>
 <div class="legend"><span><i></i>Available</span><span><i class="s"></i>Sold</span><span><i class="g"></i>Selected</span></div>
+<div class="legend" id="legRes" style="display:none;padding-top:0"><span><i class="r"></i>Reserved for guests</span></div>
 
 <div class="foot">
   <div><strong id="picked">No seats selected</strong><small>Free entry</small></div>
@@ -102,7 +104,8 @@ const ROWS = [
   { r: "K", pat: FULL, tier: "PREMIUM" }
 ];
 const TIER_LABEL = { ELITE: "ELITE · Free", PREMIUM: "PREMIUM · Free" };
-const PRESOLD = [];   // blocked seats look like "A5" or "K12"
+const PRESOLD = [];   // blocked seats look like "A-5" or "K-12"
+const RESERVED = ["A-1","A-2","A-3","A-4","A-5","A-6","A-7","A-8","A-9","A-10","A-11"]; // seats reserved for guests: shown in purple and cannot be booked
 const pretty = id => id;
 /* -------------------------------- */
 
@@ -110,6 +113,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 $("title").textContent = SHOW.title;
 $("sub").textContent = `${SHOW.venue} · ${SHOW.date} · ${SHOW.time}`;
+$("legRes").style.display = RESERVED.length ? "" : "none";
 
 let selected = [];
 let sold = new Set(PRESOLD);
@@ -118,7 +122,7 @@ async function loadSold(){
   const { data, error } = await db.from("taken_seats").select("seat").eq("show_id", SHOW.id);
   if (error) { console.error(error); return; }
   sold = new Set([...PRESOLD, ...data.map(r => r.seat)]);
-  selected = selected.filter(s => !sold.has(s));
+  selected = selected.filter(s => !sold.has(s) && !RESERVED.includes(s));
 }
 
 for (let i = 1; i <= 10; i++) $("count").add(new Option(i, i));
@@ -140,9 +144,10 @@ function draw(){
       if (ch !== "S") { el.insertAdjacentHTML("beforeend", '<span class="gap"></span>'); continue; }
       num++;
       const id = row.r + "-" + num, b = document.createElement("button");
-      b.className = "seat" + (sold.has(id) ? " sold" : "") + (selected.includes(id) ? " sel" : "");
-      b.textContent = num; b.setAttribute("aria-label", `Seat ${pretty(id)}`);
-      b.disabled = sold.has(id);
+      const isRes = RESERVED.includes(id);
+      b.className = "seat" + (isRes ? " res" : sold.has(id) ? " sold" : "") + (selected.includes(id) ? " sel" : "");
+      b.textContent = num; b.setAttribute("aria-label", `Seat ${pretty(id)}` + (isRes ? " reserved for guests" : ""));
+      b.disabled = isRes || sold.has(id);
       b.onclick = () => pick(id);
       el.appendChild(b);
     }
@@ -167,6 +172,7 @@ $("confirm").onclick = async () => {
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 7) {
     $("err").textContent = "Enter your name, a valid email and a phone number."; return;
   }
+  if (selected.some(s => RESERVED.includes(s))) { $("err").textContent = "Those seats are reserved for guests. Pick other seats."; return; }
   const btn = $("confirm");
   btn.disabled = true; btn.textContent = "Booking...";
 
@@ -313,352 +319,3 @@ $("savePdf").onclick = async () => {
 </script>
 </body>
 </html>
-<!-- Duplicate appended document (including its duplicate script) is intentionally disabled.
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Book your seats</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<style>
-:root{--bg:#f1f3f8;--card:#fff;--tx:#1d2330;--mut:#667085;--ok:#1fae3f;--sold:#e3e6ec;--soldtx:#fff;--line:#d5dae3;--btn:#1d2330;--btntx:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#11141b;--card:#1a1e28;--tx:#eef0f5;--mut:#9aa2b1;--sold:#2a2f3b;--soldtx:#3b4150;--line:#323847;--btn:#eef0f5;--btntx:#11141b}}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:96px}
-header{background:var(--card);padding:16px;border-bottom:1px solid var(--line)}
-h1{font-size:1.15rem;margin:0 0 2px}
-header p{margin:0;color:var(--mut);font-size:.9rem}
-.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}
-.bar select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
-.tier{padding:14px 16px 6px;font-weight:600;font-size:.9rem;border-bottom:1px solid var(--line);margin:14px 0 8px;min-width:max-content}
-.map{overflow-x:auto;padding:0 0 8px;-webkit-overflow-scrolling:touch}
-.inner{width:max-content;padding:0 12px}
-.row{display:flex;align-items:center;margin-bottom:6px}
-.lbl{position:sticky;left:0;width:22px;font-weight:600;color:var(--mut);background:var(--bg);z-index:2}
-.seat,.gap{width:30px;height:30px;margin-right:6px;flex:none}
-.seat{border:1.5px solid var(--ok);border-radius:6px;background:transparent;color:var(--mut);font-size:.72rem;padding:0;cursor:pointer}
-.seat.sold{background:var(--sold);border-color:var(--sold);color:var(--soldtx);cursor:not-allowed}
-.seat.sel{background:var(--ok);color:#fff}
-.seat:focus-visible{outline:3px solid var(--tx);outline-offset:1px}
-.screen{margin:22px auto 6px;width:min(280px,70%);height:34px;background:#cfe8ff;clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);opacity:.9}
-.screen+p{text-align:center;color:var(--mut);font-size:.85rem;margin:0 0 16px}
-.legend{display:flex;gap:16px;justify-content:center;font-size:.85rem;color:var(--mut);padding:8px 16px 16px}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1.5px solid var(--ok);vertical-align:-2px;margin-right:6px}
-.legend .s{background:var(--sold);border-color:var(--sold)}.legend .g{background:var(--ok)}
-.foot{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center;justify-content:space-between}
-.foot small{color:var(--mut);display:block}
-button.go{background:var(--btn);color:var(--btntx);border:0;border-radius:10px;padding:12px 20px;font:inherit;font-weight:600}
-button.go:disabled{opacity:.35}
-dialog{border:0;border-radius:16px;background:var(--card);color:var(--tx);width:min(92vw,380px);padding:20px}
-dialog::backdrop{background:rgba(0,0,0,.5)}
-label{display:block;font-size:.85rem;color:var(--mut);margin:12px 0 4px}
-input{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
-.ticket{text-align:center}
-#qr{display:inline-block;background:#fff;padding:10px;border-radius:10px;margin:12px 0}
-.ticket code{font-size:.75rem;color:var(--mut);word-break:break-all}
-</style>
-</head>
-<body>
-<header>
-  <h1 id="title">Your Show Name</h1>
-  <p id="sub">Your Theatre · Thu, 03 Dec · 09:15 PM</p>
-</header>
-<div class="bar">
-  <span>How many seats?</span>
-  <select id="count"></select>
-</div>
-<div class="map"><div class="inner" id="map"></div></div>
-<div class="screen"></div>
-<p>All eyes this way please</p>
-<div class="legend"><span><i></i>Available</span><span><i class="s"></i>Sold</span><span><i class="g"></i>Selected</span></div>
-
-<div class="foot">
-  <div><strong id="picked">No seats selected</strong><small>Free entry</small></div>
-  <button class="go" id="book" disabled>Book seats</button>
-</div>
-
-<dialog id="form">
-  <h2 style="margin:0">Your details</h2>
-  <label for="n">Name</label><input id="n" autocomplete="name">
-  <label for="e">Email</label><input id="e" type="email" autocomplete="email">
-  <label for="p">Phone</label><input id="p" type="tel" autocomplete="tel">
-  <p id="err" style="color:#d92d20;font-size:.85rem;margin:8px 0 0"></p>
-  <div style="display:flex;gap:10px;margin-top:16px">
-    <button class="go" id="confirm">Confirm</button>
-    <button class="go" id="cancel" style="background:var(--sold);color:var(--tx)">Cancel</button>
-  </div>
-</dialog>
-
-<dialog id="tkt"><div class="ticket"
-  <h2 style="margin:0">Booking confirmed</h2>
-  <p>Screen-2</p>
-  <p id="tinfo" style="margin:6px 0 0;color:var(--mut)"></p>
-  <div id="qr"></div><br><code id="tid"></code>
-  <p style="font-size:.85rem;color:var(--mut)">Show this QR code at the entrance. Take a screenshot to keep it.</p>
-  <button class="go" id="close">Done</button>
-  <button type="button" id="savePdf">
-  Download / Save Tickets as PDF
-</button>
-</div></dialog>:
-
-<script>
-/* ---------- EDIT THESE ---------- */
-const SUPABASE_URL = "https://sdqswfdupjrjsivgxsov.supabase.co";
-const SUPABASE_KEY = "sb_publishable_GuRUvtLs1ZCoVuwMzysdxQ_gC99FYZk";
-const SHOW = { title: "വിധികാത്ത് നിൽക്കുന്നവർ", venue: "Majestic Multiplex", date: "Thu, 10 Dec", time: "7:15 PM", id: "Screen 2" };
-const ROWS = [
-  ..."ABC".split("").map(r => ({ r, p: "EX-", col: 1, n: 4,  tier: "EXECUTIVE" })),
-  { r: "A", p: "EL-", col: 2, n: 23, tier: "ELITE" },
-  ..."BCDEF".split("").map(r => ({ r, p: "EL-", col: 1, n: 24, tier: "ELITE" }))
-];
-const TIER_LABEL = { EXECUTIVE: "EXECUTIVE · Free", ELITE: "ELITE · Free" };
-const PRESOLD = [];   // blocked seats look like "EL-A5" or "EX-B2"
-const TOTAL_COLS = 24;
-const pretty = id => id.replace("EX-", "Executive ").replace("EL-", "Elite ");
-/* -------------------------------- */
-
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const $ = id => document.getElementById(id);
-$("title").textContent = SHOW.title;
-$("sub").textContent = `${SHOW.venue} · ${SHOW.date} · ${SHOW.time}`;
-
-let selected = [];
-let sold = new Set(PRESOLD);
-
-async function loadSold(){
-  const { data, error } = await db.from("taken_seats").select("seat").eq("show_id", SHOW.id);
-  if (error) { console.error(error); return; }
-  sold = new Set([...PRESOLD, ...data.map(r => r.seat)]);
-  selected = selected.filter(s => !sold.has(s));
-}
-
-for (let i = 1; i <= 10; i++) $("count").add(new Option(i, i));
-$("count").value = 1;
-
-function draw(){
-  const map = $("map"); map.innerHTML = "";
-  let tier = "";
-  ROWS.forEach(row => {
-    if (row.tier !== tier) {
-      tier = row.tier;
-      const t = document.createElement("div"); t.className = "tier"; t.textContent = TIER_LABEL[tier];
-      map.appendChild(t);
-    }
-    const el = document.createElement("div"); el.className = "row";
-    el.innerHTML = `<span class="lbl">${row.r}</span>`;
-    for (let c = 1; c <= TOTAL_COLS; c++) {
-      const num = c - row.col + 1;
-      if (num < 1 || num > row.n) { el.insertAdjacentHTML("beforeend", '<span class="gap"></span>'); continue; }
-      const id = row.p + row.r + num, b = document.createElement("button");
-      b.className = "seat" + (sold.has(id) ? " sold" : "") + (selected.includes(id) ? " sel" : "");
-      b.textContent = num; b.setAttribute("aria-label", `Seat ${pretty(id)}`);
-      b.disabled = sold.has(id);
-      b.onclick = () => pick(id);
-      el.appendChild(b);
-    }
-    map.appendChild(el);
-  });
-  $("picked").textContent = selected.length ? selected.map(pretty).join(", ") : "No seats selected";
-  $("book").disabled = selected.length !== +$("count").value;
-}
-function pick(id){
-  const max = +$("count").value;
-  if (selected.includes(id)) selected = selected.filter(s => s !== id);
-  else { if (selected.length >= max) selected.shift(); selected.push(id); }
-  draw();
-}
-$("count").onchange = () => { selected = selected.slice(-$("count").value); draw(); };
-$("book").onclick = () => { $("err").textContent = ""; $("form").showModal(); };
-$("cancel").onclick = () => $("form").close();
-$("close").onclick = () => $("tkt").close();
-
-$("confirm").onclick = async () => {
-  const name = $("n").value.trim(), email = $("e").value.trim(), phone = $("p").value.trim();
-  if (!name || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 7) {
-    $("err").textContent = "Enter your name, a valid email and a phone number."; return;
-  }
-  const btn = $("confirm");
-  btn.disabled = true; btn.textContent = "Booking...";
-
-  const bookingBatchId = 
-  crypto.randomUUID();
-
-  const rows = selected.map(seat => ({
-    ticket_id: crypto.randomUUID(),
-    booking_batch_id: bookingBatchId,
-    show_id: SHOW.id,
-    seat,
-    name,
-    email,
-    phone
-  }));
-  const { error } = await db.from("bookings").insert(rows);
-  btn.disabled = false; btn.textContent = "Confirm";
-
-  if (error) {
-    if (error.code === "23505") {
-      $("err").textContent = "One of those seats was just taken. Pick again.";
-      await loadSold(); draw();
-    } else {
-      console.error(error);
-      $("err").textContent = "Could not book. Check your connection and try again.";
-    }
-    return;
-  }
-
-  $("form").close();
-  $("tinfo").textContent = `${name} · ${rows.map(r => pretty(r.seat)).join(", ")}`;
-  $("tid").textContent = "Sending tickets to your email...";
-  fetch("/api/send-ticket", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ batchId: bookingBatchId })
-  })
-    .then(r => { $("tid").textContent = r.ok ? "Tickets sent to " + email + ". Check your spam folder if you don't see it."  : "Could not email tickets. Please save the QR codes above."; })
-    .catch(() => { $("tid").textContent = "Could not email tickets. Please save the QR codes above."; });;
-  const qr = $("qr");
-  qr.style.cssText = "display:block;background:none;padding:0;max-height:50vh;overflow:auto";
-  qr.innerHTML = "";
-  rows.forEach(r => {
-    const box = document.createElement("div"); box.style.margin = "10px 0";
-    const q = document.createElement("div");
-    q.style.cssText = "display:inline-block;background:#fff;padding:10px;border-radius:10px";
-    box.appendChild(q);
-    new QRCode(q, { text: r.ticket_id, width: 160, height: 160 });
-    const cap = document.createElement("div"); cap.textContent = pretty(r.seat);
-    box.appendChild(cap);
-    qr.appendChild(box);
-  });
-  rows.forEach(r => sold.add(r.seat));
-  selected = []; draw();
-  $("tkt").showModal();
-};
-
-draw();
-loadSold().then(draw);
-setInterval(() => loadSold().then(draw), 20000);
-
-/* ==========================================
-   SAVE TICKETS AS PDF
-========================================== */
-
-$("savePdf").onclick = () => {
-
-  const printWindow = window.open("", "_blank");
-
-  if (!printWindow) {
-    alert("Please allow pop-ups for this website.");
-    return;
-  }
-
-  // Create a printable document.
-  const doc = printWindow.document;
-
-  doc.title = "Theatre Booking Tickets";
-
-  const style = doc.createElement("style");
-
-  style.textContent = `
-    body {
-      font-family: Arial, sans-serif;
-      padding: 25px;
-      color: #222;
-      text-align: center;
-    }
-
-    h1 {
-      margin-bottom: 5px;
-    }
-
-    .details {
-      margin: 20px 0;
-      line-height: 1.8;
-    }
-
-    .tickets {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 20px;
-    }
-
-    .ticket {
-      border: 1px solid #ccc;
-      border-radius: 12px;
-      padding: 18px;
-      margin: 10px;
-      width: 230px;
-      page-break-inside: avoid;
-    }
-
-    .ticket img, .ticket canvas {
-      max-width: 160px;
-      height: auto;
-    }
-
-    @media print {
-      body {
-        padding: 10px;
-      }
-    }
-  `;
-
-  doc.head.appendChild(style);
-
-  const heading = doc.createElement("h1");
-  heading.textContent = SHOW.title;
-  doc.body.appendChild(heading);
-
-  const details = doc.createElement("div");
-  details.className = "details";
-
-  details.textContent =
-    `${SHOW.venue} | ${SHOW.date} | ${SHOW.time}`;
-
-  doc.body.appendChild(details);
-
-  const customer = doc.createElement("p");
-  customer.textContent = $("tinfo").textContent;
-
-  doc.body.appendChild(customer);
-
-  const tickets = doc.createElement("div");
-  tickets.className = "tickets";
-
-  // Copy every individual QR ticket.
-  const originalQR = $("qr");
-
-  Array.from(originalQR.children).forEach(ticket => {
-
-    const copy = doc.importNode(ticket, true);
-
-    copy.classList.add("ticket");
-
-    tickets.appendChild(copy);
-
-  });
-
-  doc.body.appendChild(tickets);
-
-  // Open browser print dialog.
-  printWindow.focus();
-
-  printWindow.onload = () => {
-    printWindow.print();
-  };
-
-  // Fallback for browsers that do not fire onload here.
-  setTimeout(() => {
-    if (!printWindow.closed) {
-      printWindow.print();
-    }
-  }, 500);
-
-};
-
-</script>
-</body>
-</html> -->

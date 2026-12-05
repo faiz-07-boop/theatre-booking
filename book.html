@@ -139,7 +139,7 @@ function draw(){
     for (const ch of row.pat) {
       if (ch !== "S") { el.insertAdjacentHTML("beforeend", '<span class="gap"></span>'); continue; }
       num++;
-      const id = row.r + num, b = document.createElement("button");
+      const id = row.r + "-" + num, b = document.createElement("button");
       b.className = "seat" + (sold.has(id) ? " sold" : "") + (selected.includes(id) ? " sel" : "");
       b.textContent = num; b.setAttribute("aria-label", `Seat ${pretty(id)}`);
       b.disabled = sold.has(id);

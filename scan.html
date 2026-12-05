@@ -21,6 +21,10 @@ button{background:#eef0f5;color:#11141b;font-weight:600;border:0;margin-top:10px
 #result h2{font-size:2.4rem;margin:0 0 8px}
 #result p{font-size:1.3rem;margin:4px 0}
 #result button{max-width:320px;margin-top:28px;background:#fff;color:#111}
+.stats{display:flex;gap:8px;margin-bottom:12px}
+.stats div{flex:1;background:#1a1e28;border:1px solid #323847;border-radius:12px;padding:10px;text-align:center}
+.stats strong{display:block;font-size:1.6rem}
+.stats span{font-size:.8rem;color:#9aa2b1}
 #result.valid{background:#1fae3f}#result.used{background:#d97706}#result.invalid{background:#d92d20}
 </style>
 </head>
@@ -36,6 +40,11 @@ button{background:#eef0f5;color:#11141b;font-weight:600;border:0;margin-top:10px
   </div>
 
   <div id="app" style="display:none">
+    <div class="stats">
+      <div><strong id="sTotal">–</strong><span>Registered</span></div>
+      <div><strong id="sUsed">–</strong><span>Checked in</span></div>
+      <div><strong id="sPend">–</strong><span>Pending</span></div>
+    </div>
     <div id="reader"></div>
     <div class="count">Admitted this session: <strong id="n">0</strong></div>
     <div class="row">
@@ -78,7 +87,19 @@ async function login(pw){
   try { sessionStorage.setItem("pw", pw); } catch(e){}
   $("login").style.display = "none"; $("app").style.display = "block";
   startCamera();
+  loadStats();
 }
+
+async function loadStats(){
+  try {
+    const { status, data } = await call({ mode: "stats" });
+    if (status !== 200) return;
+    $("sTotal").textContent = data.total;
+    $("sUsed").textContent = data.used;
+    $("sPend").textContent = data.pending;
+  } catch(e){}
+}
+setInterval(() => { if ($("app").style.display === "block") loadStats(); }, 15000);
 
 function startCamera(){
   scanner = new Html5Qrcode("reader");
@@ -95,7 +116,7 @@ async function handle(code){
     const { status, data } = await call({ ticketId: code });
     if (status === 401) { show("invalid", "LOGIN EXPIRED", "", "", "Reload and sign in again."); return; }
     if (data.result === "valid") {
-      admitted++; $("n").textContent = admitted;
+      admitted++; $("n").textContent = admitted; loadStats();
       show("valid", "VALID", data.seat, data.name, "");
     } else if (data.result === "used") {
       const t = data.usedAt ? "Used at " + new Date(data.usedAt).toLocaleTimeString() : "";

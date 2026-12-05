@@ -19,11 +19,20 @@ module.exports = async (req, res) => {
   if (!same(password || "", process.env.STAFF_PASSWORD)) return res.status(401).json({ error: "Wrong password" });
   if (mode === "login") return res.status(200).json({ ok: true });
 
+  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+
+  // Booking numbers for the scanner screen
+  if (mode === "stats") {
+    const base = () => db.from("bookings").select("ticket_id", { count: "exact", head: true }).eq("show_id", SHOW_ID);
+    const [all, used] = await Promise.all([base(), base().eq("status", "used")]);
+    if (all.error || used.error) { console.error(all.error || used.error); return res.status(500).json({ error: "Database error" }); }
+    return res.status(200).json({ total: all.count, used: used.count, pending: all.count - used.count });
+  }
+
   if (typeof ticketId !== "string" || !/^[0-9a-f-]{36}$/i.test(ticketId.trim())) {
     return res.status(200).json({ result: "invalid" });
   }
   const id = ticketId.trim().toLowerCase();
-  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
   // One atomic step: only an unused ticket can be marked used
   const { data, error } = await db.from("bookings")
